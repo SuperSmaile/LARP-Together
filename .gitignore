@@ -1,0 +1,11 @@
+*.log
+*.bak
+cmd.txt
+profile.txt
+character.txt
+bridge/
+ue/Osta/Saved/
+ue/Osta/Intermediate/
+ue/Osta/DerivedDataCache/
+ue/LarpTools/Binaries/
+ue/LarpTools/Intermediate/
