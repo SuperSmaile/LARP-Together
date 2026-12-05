@@ -1,0 +1,21 @@
+name: Idea or request
+description: Something you'd like the mod to do
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: You can write in English or Russian.
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: Describe it the way you'd play it.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What problem it solves or what it would make more fun.
+    validations:
+      required: false

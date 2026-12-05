@@ -1,0 +1,96 @@
+name: Bug report
+description: Something is broken, out of sync or crashes
+labels: ["bug", "needs triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this. You can write in English or Russian.
+        The more exact the steps, the faster it gets fixed.
+  - type: input
+    id: version
+    attributes:
+      label: Mod version
+      description: It's in `Osta\Binaries\Win64\ue4ss\Mods\LARPTogether\VERSION.txt`. Both players need the same version.
+      placeholder: "1.3.3"
+    validations:
+      required: true
+  - type: dropdown
+    id: who
+    attributes:
+      label: Who had the problem?
+      options:
+        - Host
+        - Guest
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: connection
+    attributes:
+      label: How did you connect?
+      options:
+        - Steam (Host via Steam / Join a Steam friend)
+        - IP address over a VPN (Radmin, Hamachi and so on)
+        - IP address over LAN
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      multiple: true
+      options:
+        - Crash or freeze
+        - Connecting
+        - Items (picking up, dropping, crates, backpack, trunk)
+        - Item condition, parts, restoring
+        - Travelling and locations
+        - Saving
+        - Shops, market, auctions, money, bank
+        - Cars
+        - Player models, animations, hats
+        - Sound
+        - Performance (FPS, lag)
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you saw, and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did right before it happened. Which location, who was driving, what was in your hands.
+      placeholder: |
+        1. Host and guest at Home
+        2. Guest puts a crate in the trunk
+        3. Guest drives to Pine
+        4. The crate is gone
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: |
+        Drag the files here (from BOTH players if you can). They are in the mod folder
+        `Osta\Binaries\Win64\ue4ss\Mods\LARPTogether`:
+        - the newest `probe_X_*.log`
+        - `bridge\bridge.log` if you play over Steam
+        - for crashes: the newest folder in `%LOCALAPPDATA%\Osta\Saved\Crashes`, zipped
+        For lag: put an empty file `profile.txt` into the mod folder, play 2 or 3 minutes, then send `probe_X_*.log`.
+    validations:
+      required: false
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: Screenshots, other mods you use, anything that might help.
+    validations:
+      required: false

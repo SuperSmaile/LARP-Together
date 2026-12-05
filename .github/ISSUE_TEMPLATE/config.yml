@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or help with setup
+    url: https://github.com/SuperSmaile/LARP-Together/discussions
+    about: How to install, how to connect, how something works. Ask here.
+  - name: Steam bridge source (LARPBridge)
+    url: https://github.com/SuperSmaile/LARPBridge
+    about: Source of the small program used for Steam play. Report its problems here in LARP-Together.

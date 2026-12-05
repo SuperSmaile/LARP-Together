@@ -36,6 +36,12 @@ https://github.com/SuperSmaile/LARPBridge
 The mod only starts and stops it (`coop_steam.lua`). Without it the mod still works over an
 IP address (LAN, Radmin VPN and so on).
 
+## Found a bug?
+
+Open an issue here: https://github.com/SuperSmaile/LARP-Together/issues/new/choose
+Pick "Bug report" and attach the logs from both players if you can. The form says where they are.
+Questions about installing or connecting go to Discussions. English or Russian, both are fine.
+
 ## Credits
 
 The player models are based on CC BY 4.0 models from Sketchfab, see `CREDITS.md`.
