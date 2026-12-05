@@ -60,7 +60,10 @@ function _G.CoopDropCaches()
   if _G.CoopNet then CoopNet.hostVal = nil end
   if _G.CoopItems then CoopItems.passes = {} end
 end
-pcall(RegisterLoadMapPreHook, function() _G.CoopMapLoadAt = os.clock(); CoopDropCaches() end)
+pcall(RegisterLoadMapPreHook, function()
+  _G.CoopMapLoadAt = os.clock(); CoopDropCaches()
+  if _G.CoopItems and CoopItems.mapChange then pcall(CoopItems.mapChange) end
+end)
 pcall(RegisterLoadMapPostHook, function() CoopDropCaches() end)
 RegisterHook("/Script/Engine.PlayerController:ClientRestart", function(self)
   CoopDropCaches()

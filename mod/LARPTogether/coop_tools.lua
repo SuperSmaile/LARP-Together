@@ -47,12 +47,20 @@ function T.step()
   end
 end
 
-T.meshCache = T.meshCache or {}
+T.meshPath = T.meshPath or {}
+T.meshFail = T.meshFail or {}
 -- CDO엔 메시 없어서 잠깐 스폰해서 가져옴
 function T.meshOf(id)
-  if T.meshCache[id] ~= nil then return T.meshCache[id] or nil end
-  T.meshCache[id] = false
+  local path = T.meshPath[id]
+  if path then
+    local sm = StaticFindObject(path)
+    if sm and sm:IsValid() then return sm end
+  end
+  local wk = worldKey(pc():GetWorld())
+  if T.meshFail[id] == wk then return nil end
+  T.meshFail[id] = wk
 
+  local found
   pcall(function()
     local cls = CoopPersist and CoopPersist.idToClass(id)
     if not (cls and cls:IsValid()) then return end
@@ -61,9 +69,13 @@ function T.meshOf(id)
     GS():FinishSpawningActor(a, xf, 0)
     local sm = a.RootMesh.StaticMesh
     a:K2_DestroyActor()
-    if sm and sm:IsValid() then T.meshCache[id] = sm end
+    if sm and sm:IsValid() then
+      T.meshPath[id] = (sm:GetFullName():gsub("^%S+%s+", ""))
+      found = sm
+    end
   end)
-  return T.meshCache[id] or nil
+  if found then T.meshFail[id] = nil end
+  return found
 end
 
 local SMC

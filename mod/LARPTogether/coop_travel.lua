@@ -50,7 +50,7 @@ if not T.hooked then
           local p = pc(); if not p then return end
           _G.CoopArrivalUntil = os.time() + 25; _G.CoopServerTravelAt = os.time()
           T.reloading = os.time()
-          N.presaveGuests()
+          N.presaveGuests("reload")
           KSL():ExecuteConsoleCommand(p, "servertravel " .. lvl, p)
         end)
         return
@@ -75,10 +75,11 @@ if not T.hooked then
         end
       end
 
+      local byGuest = T.reqRole ~= nil
       if T.reqRole then T.reqRole = nil
       elseif _G.CoopCars then CoopCars.moved(CoopCars.lastUsed or "main", lvl) end
 
-      pcall(T.collectCarItems, (_G.CoopCars and CoopCars.lastUsed) or "main")
+      if not byGuest then pcall(T.collectCarItems, (_G.CoopCars and CoopCars.lastUsed) or "main") end
 
       if _G.CoopPersist then pcall(CoopPersist.saveAllInstances) end
       if T.useServerTravel ~= false then
@@ -91,6 +92,7 @@ if not T.hooked then
               _G.CoopArrivalUntil = os.time() + 25
               _G.CoopServerTravelAt = os.time()
               N.presaveGuests()
+              T.leaveLevel()
               KSL():ExecuteConsoleCommand(p, "servertravel " .. target, p)
             end
           end)
@@ -240,8 +242,9 @@ function T.collectCarItems(role)
   local yw = math.rad(cr.Yaw); local c, s = math.cos(yw), math.sin(yw)
   local box = boxOf(car)
   local list = {}
+  local held = I.heldByGuests and I.heldByGuests() or {}
   for id, a in pairs(I.byId) do
-    if alive(a) then
+    if alive(a) and not held[id] then
       local l, r = a:K2_GetActorLocation(), a:K2_GetActorRotation()
       local dx, dy, dz = l.X - cl.X, l.Y - cl.Y, l.Z - cl.Z
       local lx, ly = dx * c + dy * s, -dx * s + dy * c
@@ -282,8 +285,70 @@ function T.unloadCarItems()
   return true
 end
 
+function T.leaveLevel()
+  local I = _G.CoopItems
+  local dropped = 0
+  if I and I.heldByGuests then
+    for id in pairs(I.heldByGuests()) do
+      local a = I.byId[id]
+      if alive(a) then pcall(function() a:K2_DestroyActor() end); dropped = dropped + 1 end
+      I.byId[id] = nil
+    end
+  end
+  local gi = FindFirstOf("OstaGameInstance_C")
+  if not (gi and gi:IsValid()) then return end
+
+  local okC, cur = pcall(function() return GS():GetCurrentLevelName(pc(), true):ToString() end)
+  local okL, was = pcall(function() return gi.CurrentLevel:ToString() end)
+  if okC and cur ~= "" and okL and was ~= cur then pcall(function() gi.CurrentLevel = cur end) end
+  local ok, err = pcall(function() gi:Save() end)
+  if okC and okL and was ~= cur then pcall(function() gi.CurrentLevel = was end) end
+  log("travel: saved " .. tostring(cur) .. " before leaving ok=" .. tostring(ok) .. " " .. tostring(err or "") ..
+    (dropped > 0 and (", " .. dropped .. " item(s) leave with guests") or ""))
+end
+
+function T.rememberHeld(kind)
+  T.heldCarry = nil
+  if N.isHost() or kind == "reload" then return end
+  local p = pc(); local pawn = p and p.Pawn
+  if not (pawn and pawn:IsValid()) then return end
+  local a, how
+  local okE, e = pcall(function() return pawn.EquippedItem end)
+  if okE and e and e:IsValid() and alive(e) then a, how = e, "equipped" end
+  if not a then
+    local okH, h = pcall(function() return pawn.ItemInHand end)
+
+    if okH and h and h:IsValid() and alive(h) then
+      local okQ, can = pcall(function() return h.CanBeEquipped end)
+      if okQ and can then a, how = h, "hand" end
+    end
+  end
+  if not a then return end
+  local I = _G.CoopItems
+  T.heldCarry = {cls = (a:GetClass():GetFullName():gsub("^%S+%s+", "")), cond = I and I.condOf(a) or "",
+    parts = I and I.partsOf(a) or "", world = worldKey(p:GetWorld()), t = os.clock()}
+  log("travel: taking " .. a:GetClass():GetFName():ToString() .. " (" .. how .. ") along")
+end
+function T.restoreHeld()
+  local c = T.heldCarry; local I = _G.CoopItems
+  if not (c and I) then return end
+  if os.clock() - c.t > 120 then T.heldCarry = nil; return end
+  local p = pc(); local pawn = p and p.Pawn
+  if not (pawn and pawn:IsValid()) or worldKey(p:GetWorld()) == c.world then return end
+  if not I.synced then return end
+  T.heldCarry = nil
+  local l = pawn:K2_GetActorLocation()
+  local a = I.spawnItem(c.cls, l.X, l.Y, l.Z + 40, 0, 0, 0, c.cond)
+  if not alive(a) then log("travel: could not bring back " .. c.cls); return end
+  if c.parts ~= "" then I.applyParts(a, c.parts) end
+  I.applyCond(a, c.cond)
+  local ok, err = pcall(function() pawn:SetItemEquipped(a) end)
+  log("travel: brought " .. a:GetClass():GetFName():ToString() .. " along, equipped=" .. tostring(ok) .. " " .. tostring(err or ""))
+end
+
 if not T.loop then
   T.loop = LoopInGameThreadWithDelay(1000, function()
+    if T.heldCarry and not N.isHost() then pcall(T.restoreHeld) end
     pcall(function()
 
       if T.carry and N.isHost() and not T.carrySplit then

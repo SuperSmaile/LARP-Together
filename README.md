@@ -1,6 +1,6 @@
 # LARP-Together
 
-Source code of "Osta | LARP-Together", a co-op mod for the game Osta. Version 1.3.2.
+Source code of "Osta | LARP-Together", a co-op mod for the game Osta. Version 1.3.3.
 
 The mod is written in Lua for UE4SS 4.0 (Osta runs on Unreal Engine 5.5). Osta has a hidden
 listen server inside, so the mod uses it: the host runs the world, guests send requests and the

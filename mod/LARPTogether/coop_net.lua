@@ -74,9 +74,9 @@ function N.sendNow(target, msg)
   pcall(function() target:ClientMessage(PREFIX .. msg, FName("Coop"), 0) end)
 end
 
-function N.presaveGuests()
+function N.presaveGuests(kind)
   for _, p in ipairs(Controllers()) do
-    if p:IsValid() and not p:IsLocalController() and p.Pawn and p.Pawn:IsValid() then N.sendNow(p, "presave") end
+    if p:IsValid() and not p:IsLocalController() and p.Pawn and p.Pawn:IsValid() then N.sendNow(p, "presave|" .. (kind or "travel")) end
   end
 end
 N.queues = N.queues or {}
@@ -114,7 +114,11 @@ function N.saveMyStats(why)
   local ok, err = pcall(function() gi:SaveStats() end)
   log("net: guest stats saved (" .. tostring(why) .. ") ok=" .. tostring(ok) .. " " .. tostring(err or ""))
 end
-N.on("presave", function() N.saveMyStats("host travels") end)
+N.on("presave", function(m)
+
+  if _G.CoopTravel and CoopTravel.rememberHeld then pcall(CoopTravel.rememberHeld, m[4]) end
+  N.saveMyStats("host travels")
+end)
 
 if not N.statsLoop then
   N.statsLoop = LoopInGameThreadWithDelay(500, function() pcall(function()

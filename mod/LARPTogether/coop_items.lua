@@ -22,8 +22,11 @@ local function itemMsg(id, a)
 
   local sale, cur, sell = 0, 0, 0
   pcall(function() sale = a.IsForSale and 1 or 0; cur = a.CurrentPrice; sell = a.SellingPrice end)
-  return table.concat({"it", id, fname(a), classPath(a), f1(l.X), f1(l.Y), f1(l.Z), f1(r.Pitch), f1(r.Yaw), f1(r.Roll), phys, I.partsOf(a),
-    sale, tostring(cur), tostring(sell), I.condOf(a)}, "|")
+  local parts, cond, flags = I.partsOf(a), I.condOf(a), I.partFlags(a)
+
+  I.stateCache = I.stateCache or {}; I.stateCache[full(a)] = cond .. "#" .. parts .. "#" .. flags
+  return table.concat({"it", id, fname(a), classPath(a), f1(l.X), f1(l.Y), f1(l.Z), f1(r.Pitch), f1(r.Yaw), f1(r.Roll), phys, parts,
+    sale, tostring(cur), tostring(sell), cond, flags}, "|")
 end
 local function mine() return N.isHost() and "H" or "C" end
 
@@ -92,14 +95,48 @@ function I.applyParts(a, list)
     if not have[path] then
       local cls = StaticFindObject(path); if not (cls and cls:IsValid()) then cls = (LoadAny or LoadAsset)(path) end
       if cls and cls:IsValid() then
-        local ok, err = pcall(function() a:AddPartToTarget(a, cls, false, false, {}) end)
-        if ok then n = n + 1 else log("parts: add failed " .. tostring(err)) end
+
+        local out = {}
+        local ok, err = pcall(function() a:AddPartToTarget(a, cls, false, false, out) end)
+        if ok and out.AddedPart == false then
+          out = {}; ok, err = pcall(function() a:AddPartToTarget(a, cls, true, false, out) end)
+        end
+        if ok and out.AddedPart ~= false then n = n + 1
+        elseif not ok then log("parts: add failed " .. tostring(err)) end
       end
     end
   end
   if n > 0 then pcall(function() a:SetPartsVisible() end) end
   return n
 end
+
+local PF = {"MetalRestored_5_2CF76DD64AB291A1441D33AAF114C650", "WoodRestored_7_0F76B899480145D172DC08AF3FCBE951",
+  "BeyondRepair_9_3C91720646E82F92DFD5229766B68952"}
+function I.partFlags(a)
+  local t = {}
+  pcall(function()
+    a.AttachedPartsNew:ForEach(function(i, e)
+      local s = e:get(); local f = ""
+      for _, k in ipairs(PF) do local ok, v = pcall(function() return s[k] end); f = f .. ((ok and v) and "1" or "0") end
+      t[#t + 1] = f
+    end)
+  end)
+  return table.concat(t, ";")
+end
+function I.applyPartFlags(a, flags)
+  if not flags or flags == "" then return end
+  local want = {}
+  for f in flags:gmatch("[^;]+") do want[#want + 1] = f end
+  pcall(function()
+    a.AttachedPartsNew:ForEach(function(i, e)
+      local f = want[i]; if not f then return end
+      local s = e:get()
+      for j, k in ipairs(PF) do pcall(function() s[k] = f:sub(j, j) == "1" end) end
+    end)
+  end)
+end
+
+function I.stateOf(a) return I.condOf(a) .. "#" .. I.partsOf(a) .. "#" .. I.partFlags(a) end
 
 local function out(msg)
   if N.isHost() then
@@ -270,8 +307,20 @@ local function spawnItem(cls, x, y, z, p, yw, r, cond)
   return a
 end
 
+I.spawnItem = spawnItem
+
+function I.heldByGuests()
+  local t, now = {}, os.clock()
+  for id, st in pairs(I.remote) do
+    if st.holder == "C" and now - (st.t or 0) < 1.5 then t[id] = true end
+  end
+  return t
+end
+
 N.on("it", function(m)
   if N.isHost() then return end
+
+  if not I.asked then return end
   local id, fn, cls = tonumber(m[4]), m[5], m[6]
   local x, y, z, p, yw, r = tonumber(m[7]), tonumber(m[8]), tonumber(m[9]), tonumber(m[10]), tonumber(m[11]), tonumber(m[12])
   local a = I.byId[id]
@@ -280,7 +329,7 @@ N.on("it", function(m)
     if not I.candIdx or os.clock() - (I.candAt or 0) > 3 then
       I.candIdx, I.candAt = {}, os.clock()
       for _, cand in ipairs(FindAllOf("ItemParent_C") or {}) do
-        if cand:IsValid() and I.inMyWorld(cand) then
+        if I.present(cand) and I.inMyWorld(cand) then
           local key = fname(cand) .. "|" .. classPath(cand)
           local t = I.candIdx[key]; if not t then t = {}; I.candIdx[key] = t end
           t[#t + 1] = cand
@@ -302,8 +351,10 @@ N.on("it", function(m)
 
   if m[13] then setPhysics(a, m[13] == "1"); I.phys = I.phys or {}; I.phys[id] = (m[13] == "1") end
   if m[14] and m[14] ~= "" then I.partsAdded = (I.partsAdded or 0) + I.applyParts(a, m[14]) end
+  if m[19] and m[19] ~= "" then I.applyPartFlags(a, m[19]) end
   if m[15] then I.applySale(a, m[15], m[16], m[17]) end
   if m[18] then I.applyCond(a, m[18]) end
+  I.stateCache = I.stateCache or {}; I.stateCache[full(a)] = I.stateOf(a)
   I.snapSeen = I.snapSeen or {}; I.snapSeen[full(a)] = true
   I.auth = I.auth or {}; I.auth[id] = {x, y, z, p, yw, r}
 end)
@@ -363,9 +414,58 @@ N.on("cond", function(m, from)
       if p:IsValid() and not p:IsLocalController() and p ~= from and p.Pawn and p.Pawn:IsValid() then N.sendTo(p, table.concat(m, "|", 3)) end
     end
   end
-  local a = I.byId[tonumber(m[4])]
-  if alive(a) then I.applyCond(a, m[5]) end
+  local id = tonumber(m[4]); local a = I.byId[id]
+  if not alive(a) then return end
+  if m[6] == nil then I.applyCond(a, m[5]); return end
+  local parts, flags = m[6] or "", m[7] or ""
+
+  local function rwb(c) local v = {}; for x in (c or ""):gmatch("[^,]+") do v[#v + 1] = x end; return (v[1] or "") .. (v[2] or "") .. (v[4] or "") end
+  if rwb(I.condOf(a)) ~= rwb(m[5]) or I.partsOf(a) ~= parts or I.partFlags(a) ~= flags then
+    I.respawn(id, m[5], parts, flags)
+  else
+    I.applyCond(a, m[5])
+    I.stateCache = I.stateCache or {}; I.stateCache[full(a)] = m[5] .. "#" .. parts .. "#" .. flags
+  end
 end)
+
+function I.respawn(id, cond, parts, flags)
+  local a = I.byId[id]
+  if not I.present(a) then return end
+  if id == I.holding then
+    I.applyParts(a, parts); I.applyPartFlags(a, flags); I.applyCond(a, cond); return
+  end
+  local l, r = a:K2_GetActorLocation(), a:K2_GetActorRotation()
+  local phys = false; pcall(function() phys = a.RootMesh:IsSimulatingPhysics(FName("None")) end)
+  local sale, cur, sell = "0", "0", "0"
+  pcall(function() sale = a.IsForSale and "1" or "0"; cur = tostring(a.CurrentPrice); sell = tostring(a.SellingPrice) end)
+  local par, rel
+  pcall(function()
+    local p = a:GetAttachParentActor()
+    if p and p:IsValid() then par = p; rel = a:K2_GetRootComponent():GetRelativeTransform() end
+  end)
+  local b = spawnItem(classPath(a), l.X, l.Y, l.Z, r.Pitch, r.Yaw, r.Roll, cond)
+  if not alive(b) then return end
+  I.idOf[full(a)] = nil
+  pcall(function() a:K2_DestroyActor() end)
+  if parts ~= "" then I.applyParts(b, parts) end
+  I.applyPartFlags(b, flags)
+  I.applyCond(b, cond)
+  if sale == "1" then I.applySale(b, sale, cur, sell) end
+  register(b, id)
+  if par and par:IsValid() and rel then
+    setPhysics(b, false)
+    pcall(function()
+      b:K2_AttachToActor(par, FName("None"), 0, 0, 0, false)
+      b:K2_SetActorRelativeTransform(rel, false, {}, true)
+    end)
+  elseif I.remote[id] then
+    setPhysics(b, false); pcall(function() b:SetActorEnableCollision(false) end)
+  else
+    setPhysics(b, phys)
+  end
+  I.stateCache = I.stateCache or {}; I.stateCache[full(b)] = I.stateOf(b)
+  log("items: " .. id .. " rebuilt with new state (" .. b:GetClass():GetFName():ToString() .. ")")
+end
 N.on("rel", function(m) local st = I.remote[tonumber(m[4])]; if st then st.released = os.clock() end end)
 N.on("fin", function(m, from)
   local id = tonumber(m[4]); local a = I.byId[id]
@@ -555,13 +655,17 @@ function I.step()
   end
 
   if N.isHost() or I.synced then
-    I.condCache = I.condCache or {}
-    I.pass("cond", 4.0, idList, function(cid)
+    I.stateCache = I.stateCache or {}
+    I.pass("cond", 3.0, idList, function(cid)
       local a = I.byId[cid]
       if alive(a) then
-        local k = full(a); local c = I.condOf(a)
-        if I.condCache[k] and I.condCache[k] ~= c then out("cond|" .. cid .. "|" .. c) end
-        I.condCache[k] = c
+        local k = full(a); local c, parts, flags = I.condOf(a), I.partsOf(a), I.partFlags(a)
+        local st = c .. "#" .. parts .. "#" .. flags
+        if I.stateCache[k] and I.stateCache[k] ~= st then
+          out(table.concat({"cond", cid, c, parts, flags}, "|"))
+          log("items: " .. cid .. " changed (" .. a:GetClass():GetFName():ToString() .. ") " .. st)
+        end
+        I.stateCache[k] = st
       end
     end)
   end
@@ -681,8 +785,10 @@ N.on("cnew", function(m, from)
   if not a then return end
   if m[12] then setPhysics(a, m[12] == "1") end
   if m[13] and m[13] ~= "" then I.applyParts(a, m[13]) end
+  if m[18] and m[18] ~= "" then I.applyPartFlags(a, m[18]) end
   if m[14] then I.applySale(a, m[14], m[15], m[16]) end
   if m[17] then I.applyCond(a, m[17]) end
+  I.stateCache = I.stateCache or {}; I.stateCache[full(a)] = I.stateOf(a)
 
   setPhysics(a, false)
   local id = register(a)
@@ -799,6 +905,13 @@ N.on("lid", function(m, from)
     pcall(function() a:Open() end)
   end
 end)
+
+function I.mapChange()
+  I.reset()
+  I.worldAddr = nil
+  I.world = nil
+  I.candIdx = nil
+end
 
 function I.reset()
   I.byId, I.idOf, I.remote, I.sentPos = {}, {}, {}, {}

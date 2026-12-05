@@ -149,10 +149,14 @@ N.on("cars", function(m)
   K.loc.main = (m[5] ~= "") and m[5] or nil
   K.loc.second = (m[6] ~= "") and m[6] or nil
   K.allowMain = m[7] == "1"
+  local main = tonumber(m[8] or "")
+  if main then local g = gi(); if g and g.CurrentCar ~= main then g.CurrentCar = main; log("cars: host main car -> " .. main) end end
   K.dirty = true
 end)
 function K.stateMsg()
-  return table.concat({"cars", tostring(K.secondId or ""), K.loc.main or "", K.loc.second or "", K.allowMain and "1" or "0"}, "|")
+  local g = gi()
+  return table.concat({"cars", tostring(K.secondId or ""), K.loc.main or "", K.loc.second or "", K.allowMain and "1" or "0",
+    tostring(g and g.CurrentCar or "")}, "|")
 end
 function K.broadcast()
   if not N.isHost() then return end
@@ -193,6 +197,14 @@ if not K.loop then
           K.secondId = K.hostSecondId()
           ExecuteInGameThreadWithDelay(1500, function() pcall(K.broadcast) end)
         end
+      end
+
+      if N.isHost() then
+        local g = gi(); local cur = g and g.CurrentCar
+        if cur and K.lastMain and cur ~= K.lastMain then
+          K.secondId = K.hostSecondId(); K.broadcast(); log("cars: main car changed -> " .. tostring(cur))
+        end
+        K.lastMain = cur
       end
 
       if not K.dirty and (not K.lastCheck or os.clock() - K.lastCheck > 2) then
