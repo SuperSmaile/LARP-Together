@@ -41,6 +41,7 @@ end
 function CS.start(mode, arg)
   if not CS.available() then return false, "LARPBridge.exe is missing in the mod's bridge folder" end
   os.remove(CS.dir .. "bridge_stop")
+  os.remove(CS.dir .. "bridge_pick")
   local id = tostring(os.time()) .. tostring(math.floor(os.clock() * 1000) % 100000)
   setOwner(id)
   os.remove(CS.statusFile)
@@ -51,16 +52,35 @@ function CS.start(mode, arg)
   if mode ~= "host" then cmd = cmd .. " --listen " .. CS.guestPort end
   log("steam: " .. cmd)
   local ok = os.execute(cmd)
-  CS.mode, CS.startedAt = mode, os.clock()
+  CS.mode, CS.startedAt, CS.picked = mode, os.clock(), nil
   return ok ~= nil, nil
 end
 
 -- 브릿지가 ready 되면 127.0.0.1로 접속
 function CS.join()
-  local ok, err = CS.start("join", "auto")
+  local ok, err = CS.start("join", "pick")
   if not ok then return false, err end
   CS.wantJoin = true
   return true
+end
+
+function CS.hosts()
+  if CS.mode ~= "join" then return {} end
+  local s = CS.readStatus()
+  if s.state ~= "choose" then return {} end
+  local r = {}
+  for i = 1, tonumber(s.hosts or "0") or 0 do
+    local id, name = (s["h" .. i] or ""):match("^(%d+)|(.*)$")
+    if id then r[#r + 1] = {id = id, name = name} end
+  end
+  return r
+end
+
+function CS.pick(id)
+  local f = io.open(CS.dir .. "bridge_pick", "w"); if not f then return end
+  f:write(id); f:close()
+  CS.picked = id
+  log("steam: picked friend " .. id)
 end
 function CS.host() return CS.start("host") end
 
@@ -81,6 +101,13 @@ function CS.statusLine()
     return "Starting Steam...", "busy"
   end
   if st == "searching" then return "Looking for a friend who hosts LARP-Together...", "busy" end
+  if st == "choose" then
+    if CS.picked then return "Connecting...", "busy" end
+    if (tonumber(s.hosts or "0") or 0) == 0 then
+      return "None of your Steam friends is hosting LARP-Together right now. The list updates by itself.", "busy"
+    end
+    return "Pick a friend above. The list updates by itself.", "ok"
+  end
   if st == "connecting" then return "Connecting to " .. (s.friend or "your friend") .. "...", "busy" end
   if st == "ready" then
     local ping = tonumber(s.ping or "")

@@ -310,6 +310,15 @@ local function buildMainMenu(p)
   local steamHint = text(tree, "Steam friends, no ports or VPN. Both players need the mod.", "body", 18, C.dim)
   vadd(vb, steamHint, 6)
 
+  local friendsBox = newW(tree, "VerticalBox")
+  local friendB, friendT = {}, {}
+  for i = 1, 6 do
+    friendB[i], friendT[i] = button(tree, "", 24, play)
+    vadd(friendsBox, friendB[i], i == 1 and 0 or 4)
+  end
+  vadd(vb, friendsBox, 8)
+  friendsBox:SetVisibility(1)
+
   if not (_G.CoopSteam and CoopSteam.available()) then
     pcall(function() steamRow:SetVisibility(1); steamHint:SetVisibility(1) end)
   end
@@ -362,6 +371,12 @@ local function buildMainMenu(p)
   CM.ui.menu = uw
   CM.ui.hostB, CM.ui.joinB, CM.ui.joinT = hostB, joinB, joinT
   CM.ui.steamHostB, CM.ui.steamJoinB = steamHostB, steamJoinB
+  CM.ui.friendsBox, CM.ui.friendB, CM.ui.friendT = friendsBox, friendB, friendT
+  CM.ui.addrParts = {}
+  for _, w in ipairs({addrLabel, rowBox, noteBox}) do
+    local v = 0; pcall(function() v = w:GetVisibility() end)
+    CM.ui.addrParts[#CM.ui.addrParts + 1] = {w = w, vis = v}
+  end
   CM.ui.charB, CM.ui.charT = charB, charT
   CM.ui.edit, CM.ui.status = edit, status
   if CM.state == "error" or CM.state == "connecting" then CM.menuOpen = true end
@@ -390,6 +405,23 @@ local function tickMainMenu(world)
   if clicked("steamjoin", ui.steamJoinB) and CM.state ~= "connecting" and CS then
     local ok, err = CS.join()
     if not ok then CM.state = "error"; CM.msg = err end
+  end
+
+  if valid(ui.friendsBox) then
+    local hosts = (CS and not CS.picked) and CS.hosts() or {}
+    ui.friendsBox:SetVisibility(#hosts > 0 and 0 or 1)
+
+    for _, e in ipairs(ui.addrParts or {}) do if valid(e.w) then e.w:SetVisibility(#hosts > 0 and 1 or e.vis) end end
+    for i = 1, #ui.friendB do
+      local h = hosts[i]
+      if valid(ui.friendB[i]) then
+        ui.friendB[i]:SetVisibility(h and 0 or 1)
+        if h then
+          setText(ui.friendT[i], "Join " .. h.name)
+          if clicked("friend" .. i, ui.friendB[i]) then CS.pick(h.id) end
+        end
+      end
+    end
   end
   if clicked("join", ui.joinB) then
     if CM.state == "connecting" then cancelJoin()
