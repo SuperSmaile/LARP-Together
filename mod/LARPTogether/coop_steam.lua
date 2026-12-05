@@ -70,6 +70,8 @@ function CS.statusLine()
   local st = s.state or "starting"
   if st == "steam_error" then return "Steam isn't running. Start Steam and try again.", "bad" end
   if st == "error" then return (s.msg or "Steam bridge error"), "bad" end
+
+  if st == "stopped" and CS.mode ~= "host" then return (s.msg and s.msg ~= "" and s.msg or "Steam bridge stopped") .. ". Press the button again to retry.", "bad" end
   if CS.mode == "host" then
     if st == "hosting" then
       local n = tonumber(s.peers or "0") or 0
@@ -98,8 +100,9 @@ if not CS.loop then
         log("steam: bridge connected to " .. tostring(s.friend) .. " - joining through it")
         if _G.CoopMenu and CoopMenu.startJoin then CoopMenu.startJoin("127.0.0.1:" .. CS.guestPort)
         else pcall(function() KSL():ExecuteConsoleCommand(pc(), "open 127.0.0.1:" .. CS.guestPort, pc()) end) end
-      elseif s.state == "error" or s.state == "steam_error" then
+      elseif s.state == "error" or s.state == "steam_error" or s.state == "stopped" then
         CS.wantJoin = nil
+        log("steam: bridge gave up: " .. tostring(s.msg))
       end
     end
   end) end)
